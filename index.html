@@ -1,0 +1,710 @@
+﻿<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>晚会抽奖系统</title>
+    <script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.1/build/qrcode.min.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: "Microsoft YaHei", "PingFang SC", sans-serif;
+            background: #1a1a2e;
+            min-height: 100vh;
+            display: flex; justify-content: center; align-items: center; padding: 16px;
+        }
+        .container {
+            width: 100%; max-width: 400px; background: #fff;
+            border-radius: 28px; box-shadow: 0 20px 40px rgba(0,0,0,0.4);
+            padding: 24px 20px; min-height: 580px; position: relative;
+        }
+        .page { display: none; flex-direction: column; align-items: center; text-align: center; }
+        .page.active { display: flex; }
+
+        h1 { font-size: 22px; color: #2d3748; margin-bottom: 18px; font-weight: 700; cursor: pointer; user-select: none; }
+        .input-group { display: flex; flex-direction: column; width: 100%; gap: 6px; margin-bottom: 20px; }
+        .input-row { display: flex; width: 100%; gap: 10px; }
+        .input-row input { flex: 1; padding: 12px 14px; border: 2px solid #e2e8f0; border-radius: 14px; font-size: 16px; outline: none; background: #f8fafc; }
+        .realname-hint { color: #c53030; font-size: 13px; text-align: left; margin-top: 2px; margin-bottom: 0; }
+        .btn { padding: 14px 24px; background: #2563eb; color: white; border: none; border-radius: 14px; font-size: 16px; font-weight: 600; cursor: pointer; transition: all 0.2s; white-space: nowrap; }
+        .btn:active { transform: scale(0.96); }
+        .btn:disabled { background: #a0aec0; cursor: not-allowed; transform: none; }
+        .btn-outline { background: white; border: 2px solid #2563eb; color: #2563eb; }
+        .btn-outline:active { background: #eff6ff; }
+        .btn-admin { background: #4a5568; margin-top: 12px; width: 100%; }
+        .btn-qrcode { background: #e53e3e; margin-top: 15px; width: 100%; }
+
+        .username { font-weight: bold; color: #2563eb; font-size: 18px; margin-bottom: 12px; }
+
+        .wheel-container { position: relative; width: 260px; height: 260px; margin: 10px auto 20px; }
+        canvas.wheel-canvas { width: 100%; height: 100%; display: block; }
+        .pointer { position: absolute; top: -12px; left: 50%; transform: translateX(-50%); width: 0; height: 0; border-left: 14px solid transparent; border-right: 14px solid transparent; border-top: 24px solid #dc2626; z-index: 10; filter: drop-shadow(0 2px 4px rgba(0,0,0,0.3)); }
+
+        .result-title { font-size: 20px; font-weight: 700; color: #1e293b; margin: 8px 0 4px; }
+        .round-hint { font-size: 16px; color: #4a5568; margin-bottom: 4px; }
+        .result-prize { font-size: 32px; font-weight: 800; margin: 10px 0 16px; padding: 12px 20px; border-radius: 20px; background: #f1f5f9; display: inline-block; }
+        .prize-win { color: #c53030; background: #fff5f5; border: 2px solid #feb2b2; }
+        .prize-lose { color: #718096; background: #edf2f7; border: 2px solid #cbd5e0; }
+
+        .bottom-buttons { display: flex; width: 100%; gap: 10px; margin-top: 10px; flex-wrap: wrap; justify-content: center; }
+        .bottom-buttons .btn { flex: 1; min-width: 100px; }
+
+        .inner-fix-area { margin-top: 10px; display: flex; gap: 8px; align-items: center; justify-content: center; }
+        .inner-fix-area input { width: 120px; padding: 10px; border-radius: 12px; border: 1px solid #cbd5e0; text-align: center; }
+
+        .record-table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 15px; }
+        .record-table th, .record-table td { border: 1px solid #cbd5e0; padding: 10px 6px; text-align: center; }
+        .record-table th { background: #e2e8f0; font-weight: 700; }
+
+        .hidden { display: none !important; }
+        .admin-area { width: 100%; margin-top: 15px; }
+        .admin-area input { width: 65%; margin-right: 8px; padding: 10px; border-radius: 12px; border: 1px solid #cbd5e0; }
+        .text-small { font-size: 12px; color: #718096; margin-top: 8px; }
+
+        .modal { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.7); display: flex; justify-content: center; align-items: center; z-index: 100; }
+        .modal-content { background: white; border-radius: 24px; padding: 30px 20px; text-align: center; max-width: 300px; width: 90%; }
+        .modal-content h3 { margin-bottom: 15px; }
+        .close-btn { margin-top: 15px; background: #cbd5e0; border: none; padding: 10px 20px; border-radius: 12px; font-size: 16px; cursor: pointer; }
+
+        /* 红色中奖弹窗 */
+        .win-modal {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.8); display: flex; justify-content: center;
+            align-items: center; z-index: 200; animation: fadeIn 0.3s ease;
+        }
+        .win-modal-content {
+            background: linear-gradient(135deg, #dc2626, #b91c1c);
+            border-radius: 24px; padding: 40px 30px; text-align: center;
+            max-width: 340px; width: 90%; box-shadow: 0 20px 60px rgba(220,38,38,0.5);
+            animation: bounceIn 0.5s ease;
+        }
+        .win-modal-content .trophy { font-size: 64px; margin-bottom: 10px; }
+        .win-modal-content h2 { font-size: 24px; color: #ffd700; margin-bottom: 12px; }
+        .win-modal-content .prize-name {
+            font-size: 42px; font-weight: 900; color: #ffd700;
+            margin: 10px 0; text-shadow: 2px 2px 0 #7f1d1d;
+        }
+        .win-modal-content .btn-close-win {
+            margin-top: 20px; padding: 14px 40px; background: #ffd700;
+            color: #b91c1c; border: none; border-radius: 14px;
+            font-size: 18px; font-weight: bold; cursor: pointer;
+        }
+
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+        @keyframes bounceIn { 
+            0% { transform: scale(0.3); opacity: 0; } 
+            50% { transform: scale(1.05); } 
+            70% { transform: scale(0.9); } 
+            100% { transform: scale(1); opacity: 1; } 
+        }
+
+        .confetti { position: fixed; top: -10px; left: 0; width: 100%; height: 100%; pointer-events: none; z-index: 201; }
+        .confetti-piece { position: absolute; width: 12px; height: 12px; border-radius: 3px; animation: confettiFall 2s ease-out forwards; }
+        @keyframes confettiFall {
+            0% { transform: translateY(0) rotate(0deg); opacity: 1; }
+            100% { transform: translateY(100vh) rotate(720deg); opacity: 0; }
+        }
+    </style>
+</head>
+<body>
+<div class="container">
+    <!-- 首页 -->
+    <div id="pageHome" class="page active">
+        <h1 id="homeTitle">🎉 晚会抽奖系统</h1>
+        <div id="welcomeMsg" class="username"></div>
+        <div id="joinArea" class="input-group">
+            <div class="input-row">
+                <input type="text" id="nicknameInput" placeholder="请输入昵称，如：25健康班某某某" maxlength="20">
+                <button class="btn" id="joinBtn">加入</button>
+            </div>
+            <div class="realname-hint">⚠️ 抽奖规定一定要实名，非实名抽到作废</div>
+        </div>
+        <div id="innerFixArea" class="inner-fix-area hidden">
+            <input type="password" id="innerFixInput" placeholder="内定代码" maxlength="10">
+            <button class="btn" id="innerFixBtn">确定</button>
+        </div>
+        <button id="startBtn" class="btn" style="display:none; width:100%;">🎰 进入抽奖</button>
+        <button id="homeMyRecordBtn" class="btn btn-outline" style="display:none; margin-top:8px; width:100%;">📋 我的记录</button>
+        <button id="showQRBtn" class="btn btn-qrcode">📱 生成海报二维码</button>
+        <button id="adminEntryBtn" class="btn btn-admin">🔐 管理员入口</button>
+        <div id="adminLoginArea" class="admin-area hidden">
+            <input type="password" id="adminPassword" placeholder="管理员密码" maxlength="20">
+            <button class="btn" id="adminLoginBtn">确认</button>
+        </div>
+        <div id="adminPanel" class="hidden" style="width:100%; text-align:left; margin-top:15px;">
+            <div id="adminTableContainer"></div>
+            <button class="btn" id="clearDataBtn" style="background:#e53e3e; margin-top:10px; width:100%;">⚠️ 清空全部数据</button>
+            <p class="text-small">奖品一3名（含主持人） | 奖品二5名 | 奖品三5名 · 中奖概率30% (第二轮20%)</p>
+        </div>
+    </div>
+
+    <!-- 抽奖转盘页 -->
+    <div id="pageLottery" class="page">
+        <div class="result-title" id="roundTitle">第1轮抽奖</div>
+        <div class="round-hint" id="roundHint"></div>
+        <div class="wheel-container">
+            <div class="pointer"></div>
+            <canvas id="wheelCanvas" class="wheel-canvas" width="520" height="520"></canvas>
+        </div>
+        <button id="spinBtn" class="btn" style="width:80%;">🎯 开始抽奖</button>
+        <div id="prizeDisplay" class="result-prize hidden"></div>
+        <div class="bottom-buttons">
+            <button id="nextRoundBtn" class="btn" style="display:none;">▶ 下一轮抽签</button>
+            <button id="lotteryMyRecordBtn" class="btn btn-outline">📋 我的记录</button>
+            <button id="backHomeBtn" class="btn btn-outline">🏠 返回首页</button>
+        </div>
+    </div>
+
+    <!-- 我的记录页 -->
+    <div id="pageMyRecord" class="page">
+        <h1>📋 我的抽奖记录</h1>
+        <div id="myRecordTable"></div>
+        <button id="recordBackBtn" class="btn btn-outline" style="margin-top:15px; width:60%;">↩ 返回</button>
+    </div>
+</div>
+
+<!-- 二维码弹窗 -->
+<div id="qrcodeModal" class="modal hidden">
+    <div class="modal-content">
+        <h3>📱 扫码进入抽奖</h3>
+        <div id="qrcodeContainer"></div>
+        <p style="font-size:14px; color:#4a5568; margin-top:10px;">微信扫码即可参与</p>
+        <button class="close-btn" id="closeQrBtn">关闭</button>
+    </div>
+</div>
+
+<!-- 红色中奖弹窗 -->
+<div id="winModal" class="win-modal hidden">
+    <div class="win-modal-content">
+        <div class="trophy">🏆</div>
+        <h2>🎉 恭喜你！</h2>
+        <p style="font-size:20px; color:#ffd700;">中得了</p>
+        <div class="prize-name" id="winPrizeName">奖品一</div>
+        <button class="btn-close-win" id="closeWinBtn">好的！</button>
+    </div>
+</div>
+
+<!-- 彩带容器 -->
+<div id="confettiContainer" class="confetti hidden"></div>
+
+<script defer>
+    // ==================== 本地存储 ====================
+    const STORAGE_KEY = 'lottery_pool_v1';
+    const QUOTA_KEY = 'lottery_quota_v1';
+    const ADMIN_PWD = 'admin';
+    const INNER_CODE = '888';
+    const HOST_NAME = '李博文';
+    const DEFAULT_QUOTA = { prize1: 3, prize2: 5, prize3: 5 };
+
+    function loadData() {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        return raw ? JSON.parse(raw) : [];
+    }
+    function saveData(data) { localStorage.setItem(STORAGE_KEY, JSON.stringify(data)); }
+
+    function loadQuota() {
+        const raw = localStorage.getItem(QUOTA_KEY);
+        if (raw) return JSON.parse(raw);
+        localStorage.setItem(QUOTA_KEY, JSON.stringify(DEFAULT_QUOTA));
+        return { ...DEFAULT_QUOTA };
+    }
+    function saveQuota(q) { localStorage.setItem(QUOTA_KEY, JSON.stringify(q)); }
+
+    let pool = loadData();
+    let quotaData = loadQuota();
+    let currentUser = null;
+    let adminLoggedIn = false;
+    let currentRound = 1;
+    let isSpinning = false;
+    let innerFixAvailable = false;
+    let titleClickCount = 0;
+    let titleClickTimer = null;
+
+    function findUser(nickname) { return pool.find(u => u.nickname === nickname); }
+    function hasWonAny(user) {
+        if (!user) return false;
+        return (user.round1 && user.round1 !== '谢谢参与') ||
+               (user.round2 && user.round2 !== '谢谢参与') ||
+               (user.round3 && user.round3 !== '谢谢参与');
+    }
+
+    // ==================== 转盘绘制 ====================
+    const wheelCanvas = document.getElementById('wheelCanvas');
+    const ctx = wheelCanvas.getContext('2d');
+    const BASE_SEGMENTS = [
+        { label: '奖品一', color: '#e53e3e' },
+        { label: '奖品二', color: '#dd6b20' },
+        { label: '奖品三', color: '#d69e2e' },
+        { label: '谢谢参与', color: '#cbd5e0' }
+    ];
+    const SEGMENT_ANGLE = (2 * Math.PI) / BASE_SEGMENTS.length;
+    let rotationAngle = 0;
+
+    function getActiveSegments() {
+        const segments = [];
+        const prizes = ['奖品一', '奖品二', '奖品三'];
+        const remain = [quotaData.prize1, quotaData.prize2, quotaData.prize3];
+        for (let i = 0; i < 3; i++) {
+            if (remain[i] > 0) {
+                segments.push({ label: prizes[i], color: BASE_SEGMENTS[i].color });
+            } else {
+                segments.push({ label: '谢谢参与', color: '#cbd5e0' });
+            }
+        }
+        segments.push({ label: '谢谢参与', color: '#cbd5e0' });
+        return segments;
+    }
+
+    function drawWheel() {
+        ctx.clearRect(0, 0, wheelCanvas.width, wheelCanvas.height);
+        const segments = getActiveSegments();
+        const centerX = wheelCanvas.width / 2;
+        const centerY = wheelCanvas.height / 2;
+        const radius = 220;
+        for (let i = 0; i < segments.length; i++) {
+            const startAngle = i * SEGMENT_ANGLE + rotationAngle;
+            const endAngle = startAngle + SEGMENT_ANGLE;
+            ctx.beginPath();
+            ctx.moveTo(centerX, centerY);
+            ctx.arc(centerX, centerY, radius, startAngle, endAngle);
+            ctx.closePath();
+            ctx.fillStyle = segments[i].color;
+            ctx.fill();
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = 3;
+            ctx.stroke();
+            ctx.save();
+            ctx.translate(centerX, centerY);
+            ctx.rotate(startAngle + SEGMENT_ANGLE / 2);
+            ctx.textAlign = 'center';
+            ctx.fillStyle = '#1a202c';
+            ctx.font = 'bold 22px "Microsoft YaHei"';
+            ctx.fillText(segments[i].label, radius * 0.65, 8);
+            ctx.restore();
+        }
+        ctx.beginPath();
+        ctx.arc(centerX, centerY, 35, 0, 2 * Math.PI);
+        ctx.fillStyle = '#ffffff';
+        ctx.fill();
+        ctx.strokeStyle = '#cbd5e0';
+        ctx.lineWidth = 4;
+        ctx.stroke();
+        ctx.fillStyle = '#2563eb';
+        ctx.font = 'bold 18px "Microsoft YaHei"';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('GO', centerX, centerY);
+    }
+
+    function getTargetSegmentIndex(prize) {
+        const segments = getActiveSegments();
+        if (prize === '谢谢参与') {
+            for (let i = 0; i < segments.length; i++) {
+                if (segments[i].label === '谢谢参与') return i;
+            }
+        }
+        for (let i = 0; i < segments.length; i++) {
+            if (segments[i].label === prize) return i;
+        }
+        return segments.length - 1;
+    }
+
+    function spinWheel(targetPrize, callback) {
+        if (isSpinning) return;
+        isSpinning = true;
+        spinBtn.disabled = true;
+        const targetIndex = getTargetSegmentIndex(targetPrize);
+        const targetMiddle = targetIndex * SEGMENT_ANGLE + SEGMENT_ANGLE / 2;
+        let targetFinal = (-Math.PI/2 - targetMiddle) % (2*Math.PI);
+        if (targetFinal < 0) targetFinal += 2*Math.PI;
+        let currentMod = rotationAngle % (2*Math.PI);
+        if (currentMod < 0) currentMod += 2*Math.PI;
+        let delta = targetFinal - currentMod;
+        if (delta < 0) delta += 2*Math.PI;
+        const fullRotations = 6 + Math.floor(Math.random() * 4);
+        const totalAngle = fullRotations * 2 * Math.PI + delta;
+        const startAngle = rotationAngle;
+        const duration = 4000;
+        const startTime = performance.now();
+        function animate(now) {
+            const elapsed = now - startTime;
+            const progress = Math.min(elapsed / duration, 1);
+            const easeOut = 1 - Math.pow(1 - progress, 4);
+            rotationAngle = startAngle + totalAngle * easeOut;
+            drawWheel();
+            if (progress < 1) {
+                requestAnimationFrame(animate);
+            } else {
+                rotationAngle = startAngle + totalAngle;
+                drawWheel();
+                isSpinning = false;
+                spinBtn.disabled = false;
+                if (callback) callback();
+            }
+        }
+        requestAnimationFrame(animate);
+    }
+
+    drawWheel();
+
+    // ==================== 中奖弹窗 ====================
+    function showWinModal(prize) {
+        if (prize === '谢谢参与') return;
+        document.getElementById('winPrizeName').textContent = prize;
+        document.getElementById('winModal').classList.remove('hidden');
+        launchConfetti();
+    }
+
+    function launchConfetti() {
+        const container = document.getElementById('confettiContainer');
+        container.innerHTML = '';
+        container.classList.remove('hidden');
+        const colors = ['#ff0000','#ffd700','#00ff00','#00bfff','#ff69b4','#ffa500','#7b68ee'];
+        for (let i = 0; i < 80; i++) {
+            const piece = document.createElement('div');
+            piece.className = 'confetti-piece';
+            piece.style.left = Math.random() * 100 + '%';
+            piece.style.backgroundColor = colors[Math.floor(Math.random() * colors.length)];
+            piece.style.animationDelay = Math.random() * 1.5 + 's';
+            piece.style.width = (8 + Math.random() * 10) + 'px';
+            piece.style.height = (8 + Math.random() * 10) + 'px';
+            container.appendChild(piece);
+        }
+        setTimeout(() => {
+            container.classList.add('hidden');
+            container.innerHTML = '';
+        }, 3500);
+    }
+
+    document.getElementById('closeWinBtn').addEventListener('click', () => {
+        document.getElementById('winModal').classList.add('hidden');
+    });
+
+    // ==================== UI 控制 ====================
+    const pageHome = document.getElementById('pageHome');
+    const pageLottery = document.getElementById('pageLottery');
+    const pageMyRecord = document.getElementById('pageMyRecord');
+    const welcomeMsg = document.getElementById('welcomeMsg');
+    const joinArea = document.getElementById('joinArea');
+    const nicknameInput = document.getElementById('nicknameInput');
+    const joinBtn = document.getElementById('joinBtn');
+    const innerFixArea = document.getElementById('innerFixArea');
+    const innerFixInput = document.getElementById('innerFixInput');
+    const innerFixBtn = document.getElementById('innerFixBtn');
+    const startBtn = document.getElementById('startBtn');
+    const homeMyRecordBtn = document.getElementById('homeMyRecordBtn');
+    const showQRBtn = document.getElementById('showQRBtn');
+    const adminEntryBtn = document.getElementById('adminEntryBtn');
+    const adminLoginArea = document.getElementById('adminLoginArea');
+    const adminPassword = document.getElementById('adminPassword');
+    const adminLoginBtn = document.getElementById('adminLoginBtn');
+    const adminPanel = document.getElementById('adminPanel');
+    const adminTableContainer = document.getElementById('adminTableContainer');
+    const clearDataBtn = document.getElementById('clearDataBtn');
+    const roundTitle = document.getElementById('roundTitle');
+    const roundHint = document.getElementById('roundHint');
+    const spinBtn = document.getElementById('spinBtn');
+    const prizeDisplay = document.getElementById('prizeDisplay');
+    const nextRoundBtn = document.getElementById('nextRoundBtn');
+    const lotteryMyRecordBtn = document.getElementById('lotteryMyRecordBtn');
+    const backHomeBtn = document.getElementById('backHomeBtn');
+    const myRecordTable = document.getElementById('myRecordTable');
+    const recordBackBtn = document.getElementById('recordBackBtn');
+    const qrcodeModal = document.getElementById('qrcodeModal');
+    const qrcodeContainer = document.getElementById('qrcodeContainer');
+    const closeQrBtn = document.getElementById('closeQrBtn');
+
+    function setCurrentUserUI(user) {
+        currentUser = user;
+        if (user) {
+            welcomeMsg.textContent = '👤 ' + user.nickname;
+            joinArea.style.display = 'none';
+            startBtn.style.display = 'block';
+            homeMyRecordBtn.style.display = 'block';
+        } else {
+            welcomeMsg.textContent = '';
+            joinArea.style.display = 'flex';
+            startBtn.style.display = 'none';
+            homeMyRecordBtn.style.display = 'none';
+        }
+    }
+
+    function switchPage(name) {
+        pageHome.classList.remove('active');
+        pageLottery.classList.remove('active');
+        pageMyRecord.classList.remove('active');
+        if (name === 'home') pageHome.classList.add('active');
+        else if (name === 'lottery') pageLottery.classList.add('active');
+        else if (name === 'myrecord') pageMyRecord.classList.add('active');
+    }
+
+    function displayPrize(prize) {
+        prizeDisplay.textContent = prize;
+        prizeDisplay.classList.remove('hidden');
+        prizeDisplay.className = (prize === '谢谢参与') ? 'result-prize prize-lose' : 'result-prize prize-win';
+    }
+
+    function updateNextRoundBtn(round) {
+        roundHint.textContent = '当前已完成第' + round + '轮';
+        if (round < 3) {
+            nextRoundBtn.style.display = 'block';
+            nextRoundBtn.textContent = '▶ 进入第' + (round+1) + '轮抽签';
+            nextRoundBtn.onclick = () => enterLotteryPage(round + 1);
+        } else {
+            nextRoundBtn.style.display = 'none';
+            roundHint.textContent = '🎉 三轮抽奖已全部完成';
+        }
+    }
+
+    function enterLotteryPage(round) {
+        if (!currentUser) return;
+        currentRound = round;
+        roundTitle.textContent = '🎯 第' + round + '轮抽奖';
+        roundHint.textContent = '';
+        prizeDisplay.classList.add('hidden');
+        spinBtn.style.display = 'block';
+        nextRoundBtn.style.display = 'none';
+        const roundKey = 'round' + round;
+        if (currentUser[roundKey] !== null && currentUser[roundKey] !== undefined) {
+            spinBtn.style.display = 'none';
+            displayPrize(currentUser[roundKey]);
+            updateNextRoundBtn(round);
+        } else {
+            spinBtn.disabled = false;
+        }
+        drawWheel();
+        switchPage('lottery');
+    }
+
+    // ==================== 事件绑定 ====================
+    joinBtn.addEventListener('click', () => {
+        const nickname = nicknameInput.value.trim();
+        if (!nickname) { alert('请输入昵称'); return; }
+        let user = findUser(nickname);
+        if (!user) {
+            user = { nickname, round1: null, round2: null, round3: null };
+            if (nickname === HOST_NAME && quotaData.prize1 > 0) {
+                user.round1 = '奖品一';
+                quotaData.prize1--;
+                saveQuota(quotaData);
+                alert('主持人李博文已自动获得奖品一（名额已扣除）');
+            }
+            pool.push(user);
+            saveData(pool);
+        }
+        setCurrentUserUI(user);
+        nicknameInput.value = '';
+        drawWheel();
+    });
+
+    startBtn.addEventListener('click', () => enterLotteryPage(1));
+
+    spinBtn.addEventListener('click', () => {
+        if (!currentUser || isSpinning) return;
+        const roundKey = 'round' + currentRound;
+        let prize;
+
+        if (innerFixAvailable) {
+            if (quotaData.prize1 <= 0) {
+                alert('奖品一名额已满，内定失败');
+                innerFixAvailable = false;
+                innerFixArea.classList.add('hidden');
+                return;
+            }
+            prize = '奖品一';
+            innerFixAvailable = false;
+            innerFixArea.classList.add('hidden');
+            innerFixInput.value = '';
+        } else if (hasWonAny(currentUser)) {
+            prize = '谢谢参与';
+        } else {
+            let prob = 30;
+            if (currentRound === 2) prob = 20;
+            if (Math.random() * 100 < prob) {
+                const available = [];
+                if (quotaData.prize1 > 0) available.push('奖品一');
+                if (quotaData.prize2 > 0) available.push('奖品二');
+                if (quotaData.prize3 > 0) available.push('奖品三');
+                if (available.length > 0) {
+                    prize = available[Math.floor(Math.random() * available.length)];
+                } else {
+                    prize = '谢谢参与';
+                }
+            } else {
+                prize = '谢谢参与';
+            }
+        }
+
+        if (prize !== '谢谢参与') {
+            if (prize === '奖品一' && quotaData.prize1 <= 0) prize = '谢谢参与';
+            else if (prize === '奖品二' && quotaData.prize2 <= 0) prize = '谢谢参与';
+            else if (prize === '奖品三' && quotaData.prize3 <= 0) prize = '谢谢参与';
+            else {
+                if (prize === '奖品一') quotaData.prize1--;
+                else if (prize === '奖品二') quotaData.prize2--;
+                else if (prize === '奖品三') quotaData.prize3--;
+                saveQuota(quotaData);
+            }
+        }
+
+        spinWheel(prize, () => {
+            currentUser[roundKey] = prize;
+            const poolUser = findUser(currentUser.nickname);
+            if (poolUser) {
+                poolUser[roundKey] = prize;
+                saveData(pool);
+            }
+            displayPrize(prize);
+            updateNextRoundBtn(currentRound);
+            spinBtn.style.display = 'none';
+            drawWheel();
+
+            if (prize !== '谢谢参与') {
+                showWinModal(prize);
+            }
+        });
+    });
+
+    homeMyRecordBtn.addEventListener('click', showMyRecord);
+    lotteryMyRecordBtn.addEventListener('click', showMyRecord);
+    function showMyRecord() {
+        if (!currentUser) { alert('请先加入抽奖池'); return; }
+        const user = findUser(currentUser.nickname);
+        if (!user) return;
+        const r1 = user.round1 || '未抽';
+        const r2 = user.round2 || '未抽';
+        const r3 = user.round3 || '未抽';
+        myRecordTable.innerHTML = `
+            <table class="record-table">
+                <tr><th>昵称</th><td>${escapeHtml(currentUser.nickname)}</td></tr>
+                <tr><th>第1轮</th><td>${escapeHtml(r1)}</td></tr>
+                <tr><th>第2轮</th><td>${escapeHtml(r2)}</td></tr>
+                <tr><th>第3轮</th><td>${escapeHtml(r3)}</td></tr>
+            </table>`;
+        switchPage('myrecord');
+    }
+
+    recordBackBtn.addEventListener('click', () => switchPage('home'));
+    backHomeBtn.addEventListener('click', () => switchPage('home'));
+
+    // 管理员
+    adminEntryBtn.addEventListener('click', () => {
+        if (adminLoggedIn) {
+            adminPanel.classList.toggle('hidden');
+        } else {
+            adminLoginArea.classList.toggle('hidden');
+            adminPassword.value = '';
+        }
+    });
+
+    adminLoginBtn.addEventListener('click', () => {
+        if (adminPassword.value !== ADMIN_PWD) return alert('密码错误');
+        adminLoggedIn = true;
+        adminLoginArea.classList.add('hidden');
+        adminPanel.classList.remove('hidden');
+        renderAdminTable();
+        adminEntryBtn.textContent = '🔒 管理员（已登录）';
+    });
+
+    function renderAdminTable() {
+        if (pool.length === 0) {
+            adminTableContainer.innerHTML = '<p style="text-align:center; padding:20px;">暂无数据</p>';
+            return;
+        }
+        let html = '<table class="record-table"><thead><tr><th>昵称</th><th>第1轮</th><th>第2轮</th><th>第3轮</th></tr></thead><tbody>';
+        pool.forEach(u => {
+            html += `<tr>
+                <td>${escapeHtml(u.nickname)}</td>
+                <td>${u.round1 || '-'}</td>
+                <td>${u.round2 || '-'}</td>
+                <td>${u.round3 || '-'}</td>
+            </tr>`;
+        });
+        html += '</tbody></table>';
+        adminTableContainer.innerHTML = html;
+    }
+
+    clearDataBtn.addEventListener('click', () => {
+        if (!adminLoggedIn) return;
+        if (!confirm('确定清空所有记录及重置名额？')) return;
+        pool = [];
+        saveData(pool);
+        quotaData = { ...DEFAULT_QUOTA };
+        saveQuota(quotaData);
+        currentUser = null;
+        setCurrentUserUI(null);
+        adminPanel.classList.add('hidden');
+        adminLoggedIn = false;
+        adminEntryBtn.textContent = '🔐 管理员入口';
+        adminTableContainer.innerHTML = '';
+        drawWheel();
+        alert('已清空');
+    });
+
+    // 内定
+    document.getElementById('homeTitle').addEventListener('click', () => {
+        titleClickCount++;
+        if (titleClickTimer) clearTimeout(titleClickTimer);
+        titleClickTimer = setTimeout(() => titleClickCount = 0, 1200);
+        if (titleClickCount >= 3) {
+            titleClickCount = 0;
+            clearTimeout(titleClickTimer);
+            innerFixArea.classList.remove('hidden');
+            innerFixInput.value = '';
+            innerFixInput.focus();
+        }
+    });
+    innerFixBtn.addEventListener('click', () => {
+        if (innerFixInput.value.trim() === INNER_CODE) {
+            innerFixAvailable = true;
+            alert('内定成功，下一轮抽奖将直接获得奖品一');
+            innerFixArea.classList.add('hidden');
+        } else {
+            alert('内定代码错误');
+        }
+    });
+
+    // 二维码
+    showQRBtn.addEventListener('click', () => {
+        qrcodeContainer.innerHTML = '';
+        QRCode.toCanvas(document.createElement('canvas'), window.location.href.split('?')[0], {
+            width: 220, margin: 1,
+            color: { dark: '#1a202c', light: '#ffffff' }
+        }, (err, canvas) => {
+            if (err) qrcodeContainer.innerHTML = '<p style="color:red;">生成失败</p>';
+            else qrcodeContainer.appendChild(canvas);
+        });
+        qrcodeModal.classList.remove('hidden');
+    });
+    closeQrBtn.addEventListener('click', () => qrcodeModal.classList.add('hidden'));
+    qrcodeModal.addEventListener('click', e => { if (e.target === qrcodeModal) qrcodeModal.classList.add('hidden'); });
+
+    function escapeHtml(text) {
+        return String(text).replace(/[&<>"]/g, m => {
+            if (m === '&') return '&amp;';
+            if (m === '<') return '&lt;';
+            if (m === '>') return '&gt;';
+            if (m === '"') return '&quot;';
+            return m;
+        });
+    }
+
+    // 初始化
+    window.addEventListener('DOMContentLoaded', () => {
+        drawWheel();
+        const savedNick = sessionStorage.getItem('current_lottery_nick');
+        if (savedNick) {
+            const user = findUser(savedNick);
+            if (user) setCurrentUserUI(user);
+        }
+    });
+
+    const origSet = setCurrentUserUI;
+    setCurrentUserUI = function(user) {
+        origSet(user);
+        if (user) sessionStorage.setItem('current_lottery_nick', user.nickname);
+        else sessionStorage.removeItem('current_lottery_nick');
+    };
+</script>
+</body>
+</html>
